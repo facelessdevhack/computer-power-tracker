@@ -67,7 +67,8 @@ Download prebuilt executables from the [Releases](https://github.com/fassnacht/c
 ## Roadmap
 
 - [x] Project scaffold & CI/CD
-- [ ] Phase 1 — MVP: config system, sensor framework + fake-hardware mode, Linux collectors (RAPL/hwmon/GPU), MQTT publishing, HA discovery, filter pipeline, power estimation
+- [ ] **Phase 0 — First release (v0.1.0):** config system (YAML in home folder, incl. sampling interval), collector framework + fake-hardware mode, stdout logging loop — validates the GitHub release pipeline on all three platforms
+- [ ] Phase 1 — MVP: Linux collectors (RAPL/hwmon/GPU), MQTT publishing, HA discovery, filter pipeline, power estimation
 - [ ] Phase 2 — Windows collectors (LibreHardwareMonitorLib)
 - [ ] Phase 3 — macOS support, service installation (systemd / Windows service), docs & polish
 
