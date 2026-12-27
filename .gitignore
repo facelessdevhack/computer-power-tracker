@@ -1,0 +1,33 @@
+# Build results
+bin/
+obj/
+out/
+publish/
+artifacts/
+TestResults/
+*.trx
+
+# Visual Studio / Rider / VS Code
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# .NET
+*.nupkg
+project.lock.json
+project.fragment.lock.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local config (user-specific, generated at runtime in home folder)
+config.local.yaml
+
+# Logs
+logs/
+*.log

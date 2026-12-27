@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Authors>Florian Faßnacht</Authors>
+    <Product>Computer Power Tracker</Product>
+    <Copyright>Copyright © Florian Faßnacht</Copyright>
+    <RepositoryUrl>https://github.com/fassnacht/computer-power-tracker</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <Version>0.1.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+</Project>
