@@ -6,7 +6,7 @@ namespace Cpt.Core.Filtering;
 /// <summary>
 /// The sensor filter pipeline (ticket #6): the single, pure transformation between the
 /// collectors and everything downstream (MQTT state publishing, Home Assistant
-/// discovery, the future Phase 5 estimation). Input: one sampling cycle's raw sensor
+/// discovery, the Phase 5 power estimation, #7). Input: one sampling cycle's raw sensor
 /// set + the <c>collector</c> config; output: the filtered/transformed set + the
 /// diagnostics the host should report.
 /// <para>
