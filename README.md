@@ -67,7 +67,7 @@ Download prebuilt executables from the [Releases](https://github.com/fassnacht/c
 ## Roadmap
 
 - [x] Project scaffold & CI/CD
-- [ ] **Phase 0 — First release (v0.1.0):** config system (YAML in home folder, incl. sampling interval), collector framework + fake-hardware mode, stdout logging loop — validates the GitHub release pipeline on all three platforms
+- [x] **Phase 0 — First release (v0.1.0):** config system (YAML in home folder, incl. sampling interval), collector framework + fake-hardware mode, stdout logging loop — validated by the GitHub release pipeline + smoke tests on all three platforms
 - [ ] Phase 1 — Linux collectors: RAPL, hwmon, GPU (v0.2.0)
 - [ ] Phase 2 — MQTT publishing layer (v0.3.0)
 - [ ] Phase 3 — Home Assistant MQTT discovery (v0.4.0)
