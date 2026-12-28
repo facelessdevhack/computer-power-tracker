@@ -1,6 +1,7 @@
 using Cpt.Core.Configuration;
 using Cpt.Core.Sensors;
 using Cpt.HomeAssistant;
+using Cpt.Host;
 using Cpt.Mqtt;
 using Cpt.Tests.Mqtt;
 using Cpt.Tests.Sampling;
@@ -77,6 +78,54 @@ public class HaDiscoveryRemovalTests
         var pendingAfterRemoval = discovery.PendingConfigs.Count;
         discovery.TrackSensors([CpuPower()]);
         Assert.Equal(pendingAfterRemoval, discovery.PendingConfigs.Count);
+    }
+
+    [Fact]
+    public async Task CollectorFailure_KeepsDiscoveryAndRestartsGraceWithoutBlockingHealthyReadings()
+    {
+        using var publisher = new MqttPublisher(
+            CreateMqttOptions(), new CapturingPublisherLogger(), MqttTestInfrastructure.CreateTestTuning());
+        using var discovery = new HaDiscoveryPublisher(
+            publisher, CreateMqttOptions(), new CollectorOptions { IntervalSeconds = 10 },
+            new CapturingDiscoveryLogger(), machineHostName: "TestHost");
+        publisher.Enqueue([GpuPower()]);
+        publisher.Enqueue([]); // one complete absence before the outage
+
+        var batches = 0;
+        publisher.AddSensorBatchObserver(_ => Interlocked.Increment(ref batches));
+        var gpu = new StubSensorCollector("gpu", _ => throw new IOException("GPU unavailable"));
+        var cpu = new StubSensorCollector("cpu", CpuPower());
+        using var worker = new SamplingWorker(
+            [gpu, cpu], TimeSpan.FromMilliseconds(20), new CapturingLogger(), publisher);
+        await worker.StartAsync(CancellationToken.None);
+        try
+        {
+            await SamplingTestDoubles.WaitUntilAsync(
+                () => Volatile.Read(ref batches) >= 3, because: "healthy batches should still be published");
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+
+        Assert.Contains(GpuPowerKey, discovery.TrackedSensors.Keys);
+        Assert.Contains(CpuPowerKey, discovery.TrackedSensors.Keys);
+        Assert.DoesNotContain(discovery.PendingConfigs, c => c.Payload.Length == 0);
+        // The state queue contains the initial GPU reading and only live CPU readings
+        // during the outage. Discovery must not keep the GPU alive by replaying its state.
+        Assert.True(publisher.StateQueue.TryDequeue(out var initial));
+        Assert.Equal("cpt/testhost/gpu-0.core_power/state", initial.Topic);
+        Assert.Equal(batches, publisher.StateQueue.Count);
+        while (publisher.StateQueue.TryDequeue(out var reading))
+        {
+            Assert.Equal("cpt/testhost/cpu-0.package_power0/state", reading.Topic);
+        }
+
+        publisher.Enqueue([CpuPower()]);
+        Assert.Contains(GpuPowerKey, discovery.TrackedSensors.Keys);
+        publisher.Enqueue([CpuPower()]);
+        Assert.DoesNotContain(GpuPowerKey, discovery.TrackedSensors.Keys);
+        Assert.Single(discovery.PendingConfigs, c => c.Topic == GpuPowerTopic && c.Payload.Length == 0);
     }
 
     [Fact]

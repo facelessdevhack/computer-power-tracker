@@ -62,15 +62,27 @@ public class HaDiscoveryRemovalIntegrationTests
         await discovery.StartAsync(CancellationToken.None);
         try
         {
-            // Baseline: both real configs reach the broker.
+            // Drain both the pre-connect batch and the initial connect snapshot before
+            // measuring re-advertisements. Neither can stand in for a reconnect.
             await SamplingTestDoubles.WaitUntilAsync(
-                () => broker.CapturedDiscovery.Any(m => m.Topic == CpuTopic && m.Payload.Length > 0)
-                     && broker.CapturedDiscovery.Any(m => m.Topic == GpuPowerTopic && m.Payload.Length > 0),
+                () => broker.CapturedDiscovery.Count(m => m.Topic == CpuTopic && m.Payload.Length > 0) >= 2
+                     && broker.CapturedDiscovery.Count(m => m.Topic == GpuPowerTopic && m.Payload.Length > 0) >= 2,
                 timeoutMilliseconds: 5000,
                 because: "both discovery configs should reach the broker");
 
-            // The gpu sensor vanishes: two consecutive absent cycles (the grace window) confirm
-            // it is really gone → the removal is queued.
+            // #42: even a completely empty batch during a collector outage is inconclusive.
+            // Reconnecting must still advertise the GPU to the broker.
+            publisher.EnqueueBatch([], collectionComplete: false);
+            publisher.EnqueueBatch([CpuPower()], collectionComplete: false);
+            await broker.DisconnectClientAsync(ClientId);
+            await SamplingTestDoubles.WaitUntilAsync(
+                () => broker.CapturedAvailability.Count(m => m.Payload == MqttTopicLayout.OnlinePayload) >= 2
+                     && broker.CapturedDiscovery.Count(m => m.Topic == GpuPowerTopic && m.Payload.Length > 0) >= 3,
+                timeoutMilliseconds: 8000,
+                because: "the missing sensor should still be advertised after reconnect");
+            Assert.DoesNotContain(broker.CapturedDiscovery, m => m.Topic == GpuPowerTopic && m.Payload.Length == 0);
+
+            // Two complete cycles after recovery now confirm the GPU really vanished.
             publisher.Enqueue([CpuPower()]);
             publisher.Enqueue([CpuPower()]);
 
@@ -89,7 +101,7 @@ public class HaDiscoveryRemovalIntegrationTests
             // Reconnect: the still-tracked sensor's config is re-published ...
             await broker.DisconnectClientAsync(ClientId);
             await SamplingTestDoubles.WaitUntilAsync(
-                () => broker.CapturedAvailability.Count(m => m.Payload == MqttTopicLayout.OnlinePayload) >= 2,
+                () => broker.CapturedAvailability.Count(m => m.Payload == MqttTopicLayout.OnlinePayload) >= 3,
                 timeoutMilliseconds: 8000,
                 because: "the publisher should reconnect after the forced disconnect");
             await SamplingTestDoubles.WaitUntilAsync(

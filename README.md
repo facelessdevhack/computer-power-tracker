@@ -162,6 +162,8 @@ The `<host>` segment is the sanitized device identity — `mqtt.device_name` whe
 
 Sensor keys follow the scheme `<component>-<index>.<role>` (e.g. `cpu-0.package_power0`, `gpu-0.core_power`) and are single MQTT topic levels by design: `-` and `.` are neither level separators nor wildcards, so a key never breaks the layout above or subscription filters. The state topic uses the raw key — Home Assistant subscribes to the exact topic string carried in the discovery payload. The discovery topic is the exception: HA's discovery topic matcher only accepts `[a-zA-Z0-9_-]` in the host/key levels and silently ignores configs on topics containing anything else, so its `<host>` and `<sensor-key>` levels are sanitized (`.` → `_`): `cpu-0.package_power0` is discovered via `homeassistant/sensor/<host>/cpu-0_package_power0/config` while its state stays on `<topic_prefix>/<host>/cpu-0.package_power0/state`. Entity unique ids (`cpt_<host>_<sensor-key>`) also keep the raw dotted key — they accept any characters and identify the entity stably.
 
+During a run, discovery removes a sensor after two consecutive successful sampling cycles without its key. If any collector fails, the tracker still publishes the available readings and discovers new sensors. It restarts the two-cycle count for all missing keys because the merged batch does not identify which collector supplied each missing key. A persistent collector failure can therefore delay removal of an unrelated sensor.
+
 ## Contributing
 
 Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md).

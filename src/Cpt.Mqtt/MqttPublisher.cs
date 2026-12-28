@@ -74,8 +74,8 @@ public delegate Task ConnectionPublishDelegate(string topic, byte[] payload, boo
 /// <para>
 /// <b>Downstream seams (ticket #5):</b> the publisher stays transport-generic; the Home
 /// Assistant discovery layer (Cpt.HomeAssistant) hooks into it through two minimal seams
-/// instead of restructuring it: <see cref="AddSensorBatchObserver"/> (a callback per
-/// sensor batch handed to <see cref="Enqueue"/>) and <see cref="ConnectedAsync"/> (raised
+/// instead of restructuring it: <see cref="AddCollectionObserver"/> (a callback per
+/// batch including collector success) and <see cref="ConnectedAsync"/> (raised
 /// after every successful connect/reconnect, carrying a
 /// <see cref="ConnectionPublishDelegate"/> for the live connection). Observer and
 /// handler failures are absorbed (Debug-logged) — downstream layers must never break the
@@ -104,7 +104,7 @@ public sealed class MqttPublisher : BackgroundService, ISensorPublisher
     // Enqueue); the gate makes add/raise race-free regardless. The live client is set
     // when ExecuteAsync creates it — connection-scoped publishers (the ConnectedAsync
     // handlers) publish through it; only the ExecuteAsync thread touches it.
-    private readonly List<Action<IReadOnlyList<HardwareSensor>>> _batchObservers = [];
+    private readonly List<Action<IReadOnlyList<HardwareSensor>, bool>> _batchObservers = [];
     private readonly Lock _observerGate = new();
     private IMqttClient? _client;
 
@@ -200,13 +200,22 @@ public sealed class MqttPublisher : BackgroundService, ISensorPublisher
     public event Func<ConnectionPublishDelegate, CancellationToken, Task>? ConnectedAsync;
 
     /// <summary>
-    /// Registers an observer invoked with every sensor batch handed to <see cref="Enqueue"/>
-    /// (after the states are buffered; ticket #5 seam). Used by the Home Assistant
-    /// discovery layer to learn the published sensor set. Add observers at host startup
+    /// Registers an observer invoked with every sensor batch after states are buffered,
+    /// including partial batches. Add observers at host startup
     /// (before the first enqueue); observer exceptions are absorbed (Debug-logged) so a
     /// broken observer never breaks publishing.
     /// </summary>
     public void AddSensorBatchObserver(Action<IReadOnlyList<HardwareSensor>> observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        AddCollectionObserver((sensors, _) => observer(sensors));
+    }
+
+    /// <summary>
+    /// Like <see cref="AddSensorBatchObserver"/>, with a second argument that is true
+    /// only when all collectors completed the sampling cycle successfully.
+    /// </summary>
+    public void AddCollectionObserver(Action<IReadOnlyList<HardwareSensor>, bool> observer)
     {
         ArgumentNullException.ThrowIfNull(observer);
 
@@ -217,7 +226,10 @@ public sealed class MqttPublisher : BackgroundService, ISensorPublisher
     }
 
     /// <inheritdoc />
-    public void Enqueue(IReadOnlyList<HardwareSensor> sensors)
+    public void Enqueue(IReadOnlyList<HardwareSensor> sensors) => EnqueueBatch(sensors, collectionComplete: true);
+
+    /// <inheritdoc />
+    public void EnqueueBatch(IReadOnlyList<HardwareSensor> sensors, bool collectionComplete)
     {
         ArgumentNullException.ThrowIfNull(sensors);
 
@@ -243,16 +255,16 @@ public sealed class MqttPublisher : BackgroundService, ISensorPublisher
         // Ticket #5 seam: hand the batch to the registered observers (e.g. Home Assistant
         // discovery tracking). Runs on the sampling loop thread — observers must stay
         // fast and non-blocking; their failures are absorbed below.
-        RaiseSensorsEnqueued(sensors);
+        RaiseSensorsEnqueued(sensors, collectionComplete);
     }
 
     /// <summary>
     /// Invokes every registered batch observer, absorbing failures (Debug-logged): the
     /// observers are a downstream convenience (ticket #5), never a publishing dependency.
     /// </summary>
-    private void RaiseSensorsEnqueued(IReadOnlyList<HardwareSensor> sensors)
+    private void RaiseSensorsEnqueued(IReadOnlyList<HardwareSensor> sensors, bool collectionComplete)
     {
-        Action<IReadOnlyList<HardwareSensor>>[] observers;
+        Action<IReadOnlyList<HardwareSensor>, bool>[] observers;
         lock (_observerGate)
         {
             observers = [.. _batchObservers];
@@ -262,7 +274,7 @@ public sealed class MqttPublisher : BackgroundService, ISensorPublisher
         {
             try
             {
-                observer(sensors);
+                observer(sensors, collectionComplete);
             }
             catch (Exception ex)
             {

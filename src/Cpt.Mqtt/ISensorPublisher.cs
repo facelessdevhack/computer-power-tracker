@@ -31,4 +31,10 @@ public interface ISensorPublisher
     /// worker's <c>ForPublishing</c>) — duplicate keys never reach the publisher.
     /// </param>
     void Enqueue(IReadOnlyList<HardwareSensor> sensors);
+
+    /// <summary>
+    /// Publishes the available readings even when a collector failed. In that case a
+    /// missing key is not evidence of removal. State-only publishers can ignore the flag.
+    /// </summary>
+    void EnqueueBatch(IReadOnlyList<HardwareSensor> sensors, bool collectionComplete) => Enqueue(sensors);
 }

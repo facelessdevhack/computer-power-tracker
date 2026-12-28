@@ -70,7 +70,7 @@ public sealed class HaDiscoveryPublisher : BackgroundService
     /// transient glitch (the collectors skip unreadable/negative readings per cycle by
     /// design) — removing its HA entity on a single hiccup and re-adding it the next
     /// cycle would churn the entity registry (and lose its history) for nothing. Two
-    /// consecutive absent cycles confirm the sensor is really gone (hardware removal,
+    /// consecutive complete cycles without a sensor confirm it is gone (hardware removal,
     /// filter/toggle drop). The hand-off's literal wording ("sees keys that vanished")
     /// is implemented with this one-cycle debounce; see <see cref="TrackSensors"/>.
     /// </summary>
@@ -166,7 +166,7 @@ public sealed class HaDiscoveryPublisher : BackgroundService
         // the connected-handler re-publishes every config on every (re)connect. Both are
         // attached at construction — the host constructs all hosted services before
         // starting any, so the subscriptions are in place before the first connect.
-        mqttPublisher.AddSensorBatchObserver(TrackSensors);
+        mqttPublisher.AddCollectionObserver(TrackBatch);
         mqttPublisher.ConnectedAsync += OnConnectedAsync;
     }
 
@@ -217,8 +217,8 @@ public sealed class HaDiscoveryPublisher : BackgroundService
     /// </para>
     /// <para>
     /// <b>Ghost-entity removal (ticket #6):</b> tracked sensors that vanish from the
-    /// batch (hardware removal, filter/toggle drop, collector degradation) are removed
-    /// after <see cref="VanishRemovalGraceCycles"/> consecutive absent cycles: an EMPTY
+    /// batch (hardware removal, filter/toggle drop) are removed only after
+    /// <see cref="VanishRemovalGraceCycles"/> consecutive complete cycles: an EMPTY
     /// (retained) payload is published to the sensor's discovery config topic — Home
     /// Assistant's documented removal mechanism ("To remove the component, publish an
     /// empty string to the discovery topic",
@@ -236,7 +236,9 @@ public sealed class HaDiscoveryPublisher : BackgroundService
     /// is fully covered.
     /// </para>
     /// </summary>
-    public void TrackSensors(IReadOnlyList<HardwareSensor> sensors)
+    public void TrackSensors(IReadOnlyList<HardwareSensor> sensors) => TrackBatch(sensors, collectionComplete: true);
+
+    private void TrackBatch(IReadOnlyList<HardwareSensor> sensors, bool collectionComplete)
     {
         ArgumentNullException.ThrowIfNull(sensors);
 
@@ -300,9 +302,16 @@ public sealed class HaDiscoveryPublisher : BackgroundService
             // Absence counting (grace) happens under the gate; the removal publications
             // are queued like any other config (the drain loop publishes them retained).
             List<string>? vanished = null;
+            // A failed collector breaks the streak for every key. The merged batch
+            // cannot tell which missing sensors belong to the failed collector.
+            if (!collectionComplete)
+            {
+                _absentCycles.Clear();
+            }
+
             foreach (var key in _sensors.Keys)
             {
-                if (present.Contains(key))
+                if (!collectionComplete || present.Contains(key))
                 {
                     continue;
                 }

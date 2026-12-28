@@ -8,7 +8,7 @@
   <ItemGroup>
     <!-- Ticket #5: Home Assistant MQTT discovery. No MQTT client dependency of its own —
          the layer rides the Cpt.Mqtt publisher's connection seams (ConnectedAsync /
-         AddSensorBatchObserver) and only needs the hosting/logging abstractions for the
+         AddCollectionObserver) and only needs the hosting/logging abstractions for the
          DI + lifecycle plumbing (versions aligned with the other src projects). -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />

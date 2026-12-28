@@ -38,7 +38,7 @@ namespace Cpt.Host;
 /// <para>
 /// <b>MQTT publishing (ticket #4):</b> when an enabled <see cref="ISensorPublisher"/> is
 /// registered (mqtt.host configured), every cycle's sensor set — the FILTERED set plus the
-/// ticket #7 estimation sensor — is additionally handed to it via <see cref="ISensorPublisher.Enqueue"/> — non-blocking, after the
+/// ticket #7 estimation sensor — is additionally handed to it via <see cref="ISensorPublisher.EnqueueBatch"/> — non-blocking, after the
 /// duplicate-key guard below. Disabled configurations register a no-op publisher;
 /// stdout-only runs never contact a broker.
 /// </para>
@@ -293,7 +293,9 @@ public sealed class SamplingWorker : BackgroundService
         {
             try
             {
-                _publisher.Enqueue(ForPublishing(sensors, outcome.DuplicateKeys));
+                _publisher.EnqueueBatch(
+                    ForPublishing(sensors, outcome.DuplicateKeys),
+                    collectionComplete: outcome.FailedCollectors.Count == 0);
             }
             catch (Exception ex)
             {
