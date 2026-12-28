@@ -7,7 +7,7 @@ namespace Cpt.Core.Sensors;
 /// Deterministic normalization of sensor keys.
 /// <para>
 /// <b>Scheme:</b> <c>&lt;component&gt;-&lt;index&gt;.&lt;role&gt;</c> — e.g.
-/// <c>cpu-0.package_power0</c>, <c>gpu-0.core_power</c>, <c>motherboard-0.tmp0</c>.
+/// <c>cpu-0.package_power0</c>, <c>gpu-0.core_power</c>, <c>motherboard-0.power1</c>.
 /// </para>
 /// <list type="bullet">
 /// <item><description>
@@ -23,7 +23,8 @@ namespace Cpt.Core.Sensors;
 /// </description></item>
 /// <item><description>
 /// <b>role</b>: a normalized slug describing <i>what</i> is measured on that instance
-/// (e.g. <c>package_power0</c>, <c>core_power</c>, <c>tmp0</c>, <c>fan1</c>, <c>v12</c>).
+/// (e.g. <c>package_power0</c>, <c>core_power</c>, <c>board_power</c>; ticket #45: every
+/// role describes a power quantity).
 /// Roles are normalized by <see cref="SanitizeRole"/>: lowercase ASCII, <c>[a-z0-9]</c> kept,
 /// every run of other characters collapsed to a single <c>_</c>, leading/trailing <c>_</c>
 /// trimmed. <b>Role numbering convention:</b> role suffixes ONLY disambiguate repeated roles

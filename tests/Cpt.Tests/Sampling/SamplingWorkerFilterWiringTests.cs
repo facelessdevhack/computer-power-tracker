@@ -18,8 +18,8 @@ public class SamplingWorkerFilterWiringTests
     private static readonly HardwareSensor CpuPower =
         SamplingTestDoubles.Sensor("cpu-0.package_power0", ComponentGroup.Cpu, SensorType.Power, 62.5, "CPU Package Power");
 
-    private static readonly HardwareSensor GpuTemp =
-        SamplingTestDoubles.Sensor("gpu-0.core_temp", ComponentGroup.Gpu, SensorType.Temperature, 48.0, "GPU Temp");
+    private static readonly HardwareSensor StoragePower =
+        SamplingTestDoubles.Sensor("storage-0.nvme0_power", ComponentGroup.Storage, SensorType.Power, 4.2, "NVMe 0 Power");
 
     private static readonly HardwareSensor GpuPower =
         SamplingTestDoubles.Sensor("gpu-0.core_power", ComponentGroup.Gpu, SensorType.Power, 45.0, "GPU Core Power");
@@ -159,7 +159,7 @@ public class SamplingWorkerFilterWiringTests
         // nothing" — the count explains WHY nothing was published. (The
         // collectors-reported-nothing branch is pinned by
         // SamplingWorkerTests.ExecuteAsync_NoSensorsReported_LogsCycleWithoutTable.)
-        var collector = new StubSensorCollector("stub", CpuPower, GpuTemp);
+        var collector = new StubSensorCollector("stub", CpuPower, StoragePower);
         var publisher = new RecordingSensorPublisher();
         var logger = new CapturingLogger();
         var options = new CollectorOptions();
@@ -183,38 +183,14 @@ public class SamplingWorkerFilterWiringTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_InvalidTypeName_WarnsExactlyOncePerRun()
+    public async Task ExecuteAsync_DefaultConfig_PublishesEveryCollectedSensor()
     {
-        // The types axis (maintainer decision): an invalid type name degrades to a
-        // Warning (never fatal) — and the once-per-condition-key logging policy covers
-        // it like every other filter diagnostic (the condition recurs every cycle).
-        var collector = new StubSensorCollector("stub", CpuPower, GpuTemp);
-        var logger = new CapturingLogger();
-        var options = new CollectorOptions();
-        options.SensorFilters.Types.Add("watts"); // not a SensorType name
-        var worker = new SamplingWorker([collector], TimeSpan.FromMilliseconds(30), logger, collectorOptions: options);
-
-        await worker.StartAsync(CancellationToken.None);
-        await SamplingTestDoubles.WaitUntilAsync(() => collector.ReadCount >= 3, because: "several cycles must run");
-        await worker.StopAsync(CancellationToken.None);
-
-        Assert.True(collector.ReadCount >= 3, $"expected at least 3 cycles, got {collector.ReadCount}");
-        var warnings = logger.Entries
-            .Where(e => e.Level == LogLevel.Warning && e.Message.Contains("watts", StringComparison.Ordinal))
-            .ToList();
-        Assert.Single(warnings); // once per RUN, not once per cycle
-        // The valid entry still works: power passes, temperature (opt-in) does not.
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.Contains("cpu-0.package_power0", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_DefaultConfig_PublishesPowerSensorsOnly()
-    {
-        // The maintainer decision (ticket #6 follow-up) through the worker: a config
-        // without `sensor_filters.types` publishes Power-type sensors ONLY —
-        // temperature/fan/voltage are opt-in. (D1 is untouched by the default: the
-        // stub emits no motherboard power channels here.)
-        var collector = new StubSensorCollector("stub", CpuPower, GpuPower, GpuTemp);
+        // Ticket #45 (power-only cut) through the worker: the collectors emit POWER
+        // sensors only, so the default config publishes everything it collects — the
+        // pre-cut "temperature/fan/voltage are opt-in via sensor_filters.types"
+        // posture died with the axis. (D1 is untouched here: the stub emits no
+        // motherboard power channels.)
+        var collector = new StubSensorCollector("stub", CpuPower, GpuPower, StoragePower);
         var publisher = new RecordingSensorPublisher();
         var logger = new CapturingLogger();
         var worker = new SamplingWorker([collector], TimeSpan.FromMilliseconds(30), logger, publisher);
@@ -225,9 +201,9 @@ public class SamplingWorkerFilterWiringTests
             because: "every cycle should enqueue the filtered set");
         await worker.StopAsync(CancellationToken.None);
 
-        Assert.Contains(publisher.AllSensors, s => s.Key == "cpu-0.package_power0"); // power: published
-        Assert.Contains(publisher.AllSensors, s => s.Key == "gpu-0.core_power");     // power: published
-        Assert.DoesNotContain(publisher.AllSensors, s => s.Key == "gpu-0.core_temp"); // temperature: opt-in
+        Assert.Contains(publisher.AllSensors, s => s.Key == "cpu-0.package_power0");
+        Assert.Contains(publisher.AllSensors, s => s.Key == "gpu-0.core_power");
+        Assert.Contains(publisher.AllSensors, s => s.Key == "storage-0.nvme0_power");
     }
 
     [Fact]
