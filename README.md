@@ -131,7 +131,7 @@ Download prebuilt executables from the [Releases](https://github.com/fassnacht/c
 - [x] Phase 1 — Linux collectors: RAPL, hwmon, GPU (v0.2.0)
 - [x] Phase 1.5 — Windows collectors via LibreHardwareMonitorLib — moved up right after Phase 1 so Windows testing can start earlier (PR #38, ships with the next release)
 - [x] Phase 2 — MQTT publishing layer (shipped in v0.2.0, ahead of its planned v0.3.0 slot)
-- [ ] Phase 3 — Home Assistant MQTT discovery (v0.4.0)
+- [x] Phase 3 — Home Assistant MQTT discovery (PR #40, ships with v0.4.0)
 - [ ] Phase 4 — Sensor filter pipeline: component toggles, include/exclude, overrides (v0.5.0)
 - [ ] Phase 5 — Power estimation, E2E tests & docs — **MVP complete** (v0.6.0)
 - [ ] Phase 7 — macOS support, service installation & polish (v0.8.0 → v1.0.0)
